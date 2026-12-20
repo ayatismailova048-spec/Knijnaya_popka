@@ -41,6 +41,16 @@
     return min + (h % (max - min + 1));
   }
 
+  // Each character of the title runs vertically down the spine at ~14px bold
+  // serif plus letter-spacing; if a random spine height would truncate it,
+  // grow the book instead of cutting the title short.
+  const PX_PER_TITLE_CHAR = 15.5;
+  function bookHeightFor(book) {
+    const randomHeight = 120 + hashNum(book.id, 0, 34);
+    const neededForTitle = Math.ceil((book.title || "").length * PX_PER_TITLE_CHAR) + 26;
+    return Math.max(randomHeight, neededForTitle);
+  }
+
   // ---------- DOM refs ----------
   const room = document.getElementById("room");
   const addShelfBtn = document.getElementById("addShelfBtn");
@@ -158,7 +168,7 @@
 
     const pages = Math.max(1, book.pages.length);
     const width = Math.min(70, 34 + pages * 2.2);
-    const height = 120 + hashNum(book.id, 0, 34);
+    const height = bookHeightFor(book);
     const tilt = hashNum(book.id + "t", -20, 20) / 10; // -2.0 .. 2.0 deg
 
     el.style.width = width + "px";

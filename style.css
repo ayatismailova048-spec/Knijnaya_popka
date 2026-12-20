@@ -229,14 +229,22 @@ body {
   transform: translateY(-14px) rotate(-1deg);
   box-shadow: 2px 10px 16px rgba(0,0,0,0.5), inset -3px 0 6px rgba(0,0,0,0.25), inset 3px 0 4px rgba(255,255,255,0.18);
 }
-.book::before {
-  /* embossed horizontal bands near top and bottom like a hardcover spine */
+.book::before, .book::after {
+  /* embossed horizontal bands near the top and bottom like a hardcover spine,
+     anchored to each end so they stay put however tall the book has to be */
   content: "";
   position: absolute;
-  left: 4px; right: 4px; top: 10px; height: 3px;
+  left: 4px; right: 4px; height: 3px;
   background: rgba(255, 230, 180, 0.35);
   border-radius: 2px;
-  box-shadow: 0 5px 0 rgba(255,230,180,0.2), 0 86px 0 rgba(255,230,180,0.2), 0 91px 0 rgba(255,230,180,0.35);
+}
+.book::before {
+  top: 10px;
+  box-shadow: 0 5px 0 rgba(255,230,180,0.2);
+}
+.book::after {
+  bottom: 14px;
+  box-shadow: 0 -5px 0 rgba(255,230,180,0.2);
 }
 .book-title-vert {
   writing-mode: vertical-rl;
@@ -250,7 +258,6 @@ body {
   text-shadow: 0 1px 1px rgba(0,0,0,0.5);
   max-height: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
 }
