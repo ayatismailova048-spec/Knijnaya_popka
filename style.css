@@ -145,6 +145,9 @@ body {
 /* the wooden case surrounding books: back panel + side posts */
 .shelf-case {
   position: relative;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 280px;
   min-height: 190px;
   background:
     linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.02) 30%, rgba(0,0,0,0.18)),
