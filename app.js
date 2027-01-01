@@ -41,14 +41,8 @@
     return min + (h % (max - min + 1));
   }
 
-  // Each character of the title runs vertically down the spine at ~14px bold
-  // serif plus letter-spacing; if a random spine height would truncate it,
-  // grow the book instead of cutting the title short.
-  const PX_PER_TITLE_CHAR = 15.5;
   function bookHeightFor(book) {
-    const randomHeight = 120 + hashNum(book.id, 0, 34);
-    const neededForTitle = Math.ceil((book.title || "").length * PX_PER_TITLE_CHAR) + 26;
-    return Math.max(randomHeight, neededForTitle);
+    return 120 + hashNum(book.id, 0, 34);
   }
 
   // ---------- DOM refs ----------
@@ -74,6 +68,7 @@
   const confirmNo = document.getElementById("confirmNo");
 
   const reader = document.getElementById("reader");
+  const readerTitle = document.getElementById("readerTitle");
   const closeReader = document.getElementById("closeReader");
   const modeToggleBtn = document.getElementById("modeToggleBtn");
   const lockFlipBtn = document.getElementById("lockFlipBtn");
@@ -369,6 +364,7 @@
     book.color = editSelectedColor;
     saveState();
     bookSpineSide.style.setProperty("--spine-color", shadeColor(book.color, -10));
+    readerTitle.textContent = book.title;
     editBookModal.classList.add("hidden");
   });
 
@@ -590,6 +586,7 @@
     if (!book) return;
     currentPage = 0;
     bookSpineSide.style.setProperty("--spine-color", shadeColor(book.color, -10));
+    readerTitle.textContent = book.title;
     reader.classList.remove("hidden");
     setFlipLocked(false);
     setReadMode(false);

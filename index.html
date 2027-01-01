@@ -23,7 +23,7 @@
     <h2>Новая книга</h2>
     <label class="field">
       <span>Название книги</span>
-      <input id="bookTitleInput" type="text" maxlength="40">
+      <input id="bookTitleInput" type="text" maxlength="120">
     </label>
     <label class="field">
       <span>Цвет обложки</span>
@@ -82,6 +82,8 @@
     <button id="closeReader" class="icon-btn" title="Закрыть книгу" aria-label="Закрыть книгу">×</button>
   </div>
 
+  <div class="reader-title" id="readerTitle"></div>
+
   <div class="book-stage">
     <div id="book" class="book">
       <div class="book-spine-side" id="bookSpineSide"></div>
@@ -104,7 +106,7 @@
     <h2>Изменить книгу</h2>
     <label class="field">
       <span>Название книги</span>
-      <input id="editTitleInput" type="text" maxlength="40">
+      <input id="editTitleInput" type="text" maxlength="120">
     </label>
     <label class="field">
       <span>Цвет обложки</span>
