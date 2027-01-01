@@ -176,16 +176,19 @@
       el.style.width = width + "px";
       el.style.height = height + "px";
       el.style.transform = "none";
-      if (book.coverImage) {
-        el.style.background = `center/cover no-repeat url("${book.coverImage}")`;
-      } else {
-        el.style.background = `linear-gradient(160deg, ${shadeColor(book.color, 18)} 0%, ${book.color} 55%, ${shadeColor(book.color, -18)} 100%)`;
-      }
+      el.style.background = `linear-gradient(160deg, ${shadeColor(book.color, 18)} 0%, ${book.color} 55%, ${shadeColor(book.color, -18)} 100%)`;
 
       const titleEl = document.createElement("div");
       titleEl.className = "book-title-cover";
       titleEl.textContent = book.title;
       el.appendChild(titleEl);
+
+      if (book.coverImage) {
+        const photoEl = document.createElement("div");
+        photoEl.className = "book-cover-photo";
+        photoEl.style.backgroundImage = `url("${book.coverImage}")`;
+        el.appendChild(photoEl);
+      }
     } else {
       el.className = "book";
       const pages = Math.max(1, book.pages.length);
@@ -239,15 +242,10 @@
   });
 
   // ---------- turn all books to face out (cover) or spine-out ----------
-  function updateCoverToggleLabel() {
-    toggleCoverViewBtn.textContent = state.coverView ? "🔄 Показать корешки" : "🔄 Показать обложки";
-  }
   toggleCoverViewBtn.addEventListener("click", () => {
     state.coverView = !state.coverView;
-    updateCoverToggleLabel();
     render();
   });
-  updateCoverToggleLabel();
 
   // ---------- custom HSL color picker (in-page, no native dialog) ----------
   function hslToHex(h, s, l) {
