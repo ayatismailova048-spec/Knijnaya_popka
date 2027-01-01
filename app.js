@@ -58,6 +58,8 @@
   const coverPreview = document.getElementById("coverPreview");
   const coverFileInput = document.getElementById("coverFileInput");
   const removeCoverBtn = document.getElementById("removeCoverBtn");
+  const bookFileInput = document.getElementById("bookFileInput");
+  const bookFileStatus = document.getElementById("bookFileStatus");
 
   const editBookModal = document.getElementById("editBookModal");
   const editTitleInput = document.getElementById("editTitleInput");
@@ -87,11 +89,14 @@
   const flipLayer = document.getElementById("flipLayer");
   const cornerNext = document.getElementById("cornerNext");
   const cornerPrev = document.getElementById("cornerPrev");
+  const readerLoading = document.getElementById("readerLoading");
+  const bookStage = document.getElementById("bookStage");
 
   let selectedColor = PALETTE[0];
   let editSelectedColor = PALETTE[0];
   let selectedCoverImage = null;
   let editSelectedCoverImage = null;
+  let selectedImportedText = null;
   let currentBookId = null;
   let currentShelfId = null;
   let currentPage = 0;
@@ -346,6 +351,155 @@
     editPicker.setFromHex(color);
   });
 
+  // ---------- open a book file (.txt / .epub) to read ----------
+  // A minimal zero-dependency ZIP reader: EPUB is just a zip archive, and
+  // modern browsers can inflate its "deflate" entries natively via
+  // DecompressionStream, so there's no need to ship a zip/inflate library.
+  function findEndOfCentralDirectory(dv, len) {
+    const maxBack = Math.min(len, 65557); // EOCD + max comment length
+    for (let i = len - 22; i >= len - maxBack; i--) {
+      if (i < 0) break;
+      if (dv.getUint32(i, true) === 0x06054b50) return i;
+    }
+    throw new Error("Не похоже на ZIP/EPUB файл");
+  }
+
+  function readZipEntries(buf) {
+    const dv = new DataView(buf);
+    const data = new Uint8Array(buf);
+    const eocd = findEndOfCentralDirectory(dv, buf.byteLength);
+    const entryCount = dv.getUint16(eocd + 10, true);
+    let cdOffset = dv.getUint32(eocd + 16, true);
+    const decoder = new TextDecoder("utf-8");
+    const entries = [];
+    for (let i = 0; i < entryCount; i++) {
+      if (dv.getUint32(cdOffset, true) !== 0x02014b50) break;
+      const method = dv.getUint16(cdOffset + 10, true);
+      const compSize = dv.getUint32(cdOffset + 20, true);
+      const nameLen = dv.getUint16(cdOffset + 28, true);
+      const extraLen = dv.getUint16(cdOffset + 30, true);
+      const commentLen = dv.getUint16(cdOffset + 32, true);
+      const localOffset = dv.getUint32(cdOffset + 42, true);
+      const name = decoder.decode(data.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+      entries.push({ name, method, compSize, localOffset });
+      cdOffset += 46 + nameLen + extraLen + commentLen;
+    }
+    return entries;
+  }
+
+  async function readZipEntryData(buf, entry) {
+    const dv = new DataView(buf);
+    const lh = entry.localOffset;
+    if (dv.getUint32(lh, true) !== 0x04034b50) throw new Error("Повреждённый ZIP");
+    const nameLen = dv.getUint16(lh + 26, true);
+    const extraLen = dv.getUint16(lh + 28, true);
+    const dataStart = lh + 30 + nameLen + extraLen;
+    const compBytes = new Uint8Array(buf, dataStart, entry.compSize);
+    if (entry.method === 0) return compBytes;
+    if (entry.method === 8) {
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("Этот браузер не умеет распаковывать EPUB — обновите браузер");
+      }
+      const stream = new Blob([compBytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    throw new Error("Неподдерживаемый способ сжатия в EPUB");
+  }
+
+  function resolveZipPath(baseDir, href) {
+    href = href.split("#")[0];
+    const stack = [];
+    for (const part of (baseDir + href).split("/")) {
+      if (part === "" || part === ".") continue;
+      if (part === "..") stack.pop(); else stack.push(part);
+    }
+    return stack.join("/");
+  }
+
+  function htmlToPlainText(html) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    doc.querySelectorAll("script, style").forEach(n => n.remove());
+    doc.querySelectorAll("p, div, br, h1, h2, h3, h4, h5, h6, li, tr").forEach(el => {
+      el.insertAdjacentText("afterend", "\n");
+    });
+    const root = doc.body || doc.documentElement;
+    return root.textContent.replace(/\u00a0/g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  async function parseEpub(buf) {
+    const entries = readZipEntries(buf);
+    const byName = new Map(entries.map(e => [e.name, e]));
+    const decoder = new TextDecoder("utf-8");
+
+    const containerEntry = byName.get("META-INF/container.xml");
+    if (!containerEntry) throw new Error("Не похоже на EPUB (нет container.xml)");
+    const containerXml = decoder.decode(await readZipEntryData(buf, containerEntry));
+    const containerDoc = new DOMParser().parseFromString(containerXml, "application/xml");
+    const rootfileEl = containerDoc.querySelector("rootfile");
+    const opfPath = rootfileEl && rootfileEl.getAttribute("full-path");
+    if (!opfPath) throw new Error("Не удалось найти содержимое EPUB");
+
+    const opfEntry = byName.get(opfPath);
+    if (!opfEntry) throw new Error("Файл описания EPUB отсутствует");
+    const opfXml = decoder.decode(await readZipEntryData(buf, opfEntry));
+    const opfDoc = new DOMParser().parseFromString(opfXml, "application/xml");
+    const opfDir = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/") + 1) : "";
+
+    const titleEl = opfDoc.getElementsByTagName("dc:title")[0] || opfDoc.querySelector("title");
+    const title = titleEl ? titleEl.textContent.trim() : "";
+
+    const manifest = new Map();
+    opfDoc.querySelectorAll("manifest > item").forEach(item => {
+      manifest.set(item.getAttribute("id"), item.getAttribute("href"));
+    });
+    const spineIds = [...opfDoc.querySelectorAll("spine > itemref")].map(el => el.getAttribute("idref"));
+
+    let fullText = "";
+    for (const id of spineIds) {
+      const href = manifest.get(id);
+      if (!href) continue;
+      const entry = byName.get(resolveZipPath(opfDir, href));
+      if (!entry) continue;
+      const html = decoder.decode(await readZipEntryData(buf, entry));
+      fullText += htmlToPlainText(html) + "\n\n";
+    }
+    return { title, text: fullText.trim() };
+  }
+
+  function baseNameNoExt(fileName) {
+    return fileName.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+  }
+
+  bookFileInput.addEventListener("change", async () => {
+    const file = bookFileInput.files && bookFileInput.files[0];
+    bookFileInput.value = "";
+    if (!file) return;
+    selectedImportedText = null;
+    bookFileStatus.textContent = "Открываем файл…";
+    try {
+      const isEpub = /\.epub$/i.test(file.name) || file.type === "application/epub+zip";
+      let text, title;
+      if (isEpub) {
+        const buf = await file.arrayBuffer();
+        const parsed = await parseEpub(buf);
+        text = parsed.text;
+        title = parsed.title;
+      } else {
+        text = await file.text();
+        title = "";
+      }
+      if (!text) throw new Error("В файле не нашлось текста");
+      selectedImportedText = text;
+      bookFileStatus.textContent = `«${file.name}» загружен (${text.length.toLocaleString("ru-RU")} симв.)`;
+      if (!bookTitleInput.value.trim()) {
+        bookTitleInput.value = title || baseNameNoExt(file.name);
+      }
+    } catch (e) {
+      selectedImportedText = null;
+      bookFileStatus.textContent = "Не удалось открыть файл: " + e.message;
+    }
+  });
+
   // ---------- cover photo upload ----------
   // Downscale to a reasonable max dimension and re-encode as JPEG so a
   // multi-megapixel photo doesn't bloat localStorage.
@@ -417,6 +571,8 @@
     bookTitleInput.value = "";
     selectedColor = PALETTE[0];
     selectedCoverImage = null;
+    selectedImportedText = null;
+    bookFileStatus.textContent = "Файл не выбран";
     setCoverPreview(coverPreview, null);
     [...colorSwatches.children].forEach((c, i) => c.classList.toggle("selected", i === 0));
     addPicker.setFromHex(PALETTE[0]);
@@ -432,7 +588,7 @@
     if (!title) { bookTitleInput.focus(); return; }
     const shelf = state.shelves.find(s => s.id === pendingShelfIdForNewBook);
     if (!shelf) return;
-    shelf.books.push({ id: uid(), title, color: selectedColor, coverImage: selectedCoverImage, pages: [""] });
+    shelf.books.push({ id: uid(), title, color: selectedColor, coverImage: selectedCoverImage, pages: [selectedImportedText || ""] });
     addBookModal.classList.add("hidden");
     render();
   });
@@ -598,9 +754,28 @@
 
   // Largest prefix of `text` that fits on one page, broken at a word boundary
   // where possible, plus whatever is left over for the next page.
+  // No real page holds anywhere near this many characters. Above this size we
+  // skip straight to the bounded search below instead of ever laying out the
+  // (possibly huge, for an imported book) remaining text just to learn "no,
+  // that doesn't fit on one page either" — that single full-size layout per
+  // page, repeated over hundreds of pages, is what made opening a freshly
+  // imported novel take many seconds.
+  const SURELY_TOO_BIG_FOR_ONE_PAGE = 4000;
+
   function splitForPage(text) {
-    if (fitsOnPage(text)) return { chunk: text, rest: "" };
-    let lo = 0, hi = text.length;
+    if (text.length <= SURELY_TOO_BIG_FOR_ONE_PAGE && fitsOnPage(text)) return { chunk: text, rest: "" };
+
+    // Exponential search for an overflow point, then binary search within that
+    // bound: every fitsOnPage check below measures at most ~2x the final page
+    // size instead of the whole (potentially huge) remaining text.
+    let hi = Math.min(text.length, 256);
+    while (hi < text.length && fitsOnPage(text.slice(0, hi))) {
+      hi = Math.min(text.length, hi * 2);
+    }
+    if (hi >= text.length && fitsOnPage(text)) return { chunk: text, rest: "" };
+    let lo = Math.floor(hi / 2);
+    while (lo > 0 && !fitsOnPage(text.slice(0, lo))) { hi = lo; lo = Math.floor(lo / 2); }
+
     while (lo < hi) {
       const mid = Math.ceil((lo + hi) / 2);
       if (fitsOnPage(text.slice(0, mid))) lo = mid; else hi = mid - 1;
@@ -696,8 +871,18 @@
     reader.classList.remove("hidden");
     setFlipLocked(false);
     setReadMode(false);
-    paginateFromIndex(book, 0);
-    renderPage();
+
+    // Pagination of a freshly-imported book (a whole chapter or more of text)
+    // can take a noticeable moment; show a loading message instead of
+    // letting the UI sit frozen with no feedback while it works.
+    bookStage.classList.add("hidden");
+    readerLoading.classList.remove("hidden");
+    setTimeout(() => {
+      paginateFromIndex(book, 0);
+      renderPage();
+      readerLoading.classList.add("hidden");
+      bookStage.classList.remove("hidden");
+    }, 20);
   }
 
   function closeReaderFn() {

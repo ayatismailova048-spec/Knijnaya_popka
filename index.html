@@ -29,6 +29,16 @@
       <input id="bookTitleInput" type="text" maxlength="120">
     </label>
     <label class="field">
+      <span>Открыть файл книги — .txt или .epub (необязательно)</span>
+      <div class="cover-upload">
+        <label class="btn btn-ghost btn-sm cover-upload-btn">
+          Выбрать файл
+          <input type="file" id="bookFileInput" accept=".txt,.epub,text/plain,application/epub+zip" hidden>
+        </label>
+        <span class="cover-preview-empty" id="bookFileStatus">Файл не выбран</span>
+      </div>
+    </label>
+    <label class="field">
       <span>Фото обложки (необязательно)</span>
       <div class="cover-upload">
         <div class="cover-preview" id="coverPreview">
@@ -102,7 +112,9 @@
 
   <div class="reader-title" id="readerTitle"></div>
 
-  <div class="book-stage">
+  <div class="reader-loading hidden" id="readerLoading">Открываем книгу…</div>
+
+  <div class="book-stage" id="bookStage">
     <div id="book" class="book">
       <div class="book-spine-side" id="bookSpineSide"></div>
       <div class="page-area" id="pageArea">
