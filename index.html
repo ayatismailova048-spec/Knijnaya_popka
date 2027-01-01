@@ -12,7 +12,10 @@
 
 <header class="topbar">
   <h1>📚 Книжная полка</h1>
-  <button id="addShelfBtn" class="btn btn-primary">+ Добавить полку</button>
+  <div class="topbar-actions">
+    <button id="toggleCoverViewBtn" class="btn btn-ghost" title="Повернуть все книги обложкой">🔄 Показать обложки</button>
+    <button id="addShelfBtn" class="btn btn-primary">+ Добавить полку</button>
+  </div>
 </header>
 
 <main id="room" class="room"></main>
@@ -24,6 +27,21 @@
     <label class="field">
       <span>Название книги</span>
       <input id="bookTitleInput" type="text" maxlength="120">
+    </label>
+    <label class="field">
+      <span>Фото обложки (необязательно)</span>
+      <div class="cover-upload">
+        <div class="cover-preview" id="coverPreview">
+          <span class="cover-preview-empty">Нет фото</span>
+        </div>
+        <div class="cover-upload-buttons">
+          <label class="btn btn-ghost btn-sm cover-upload-btn">
+            Выбрать фото
+            <input type="file" id="coverFileInput" accept="image/*" hidden>
+          </label>
+          <button type="button" id="removeCoverBtn" class="btn btn-ghost btn-sm">Убрать фото</button>
+        </div>
+      </div>
     </label>
     <label class="field">
       <span>Цвет обложки</span>
@@ -107,6 +125,21 @@
     <label class="field">
       <span>Название книги</span>
       <input id="editTitleInput" type="text" maxlength="120">
+    </label>
+    <label class="field">
+      <span>Фото обложки (необязательно)</span>
+      <div class="cover-upload">
+        <div class="cover-preview" id="editCoverPreview">
+          <span class="cover-preview-empty">Нет фото</span>
+        </div>
+        <div class="cover-upload-buttons">
+          <label class="btn btn-ghost btn-sm cover-upload-btn">
+            Выбрать фото
+            <input type="file" id="editCoverFileInput" accept="image/*" hidden>
+          </label>
+          <button type="button" id="editRemoveCoverBtn" class="btn btn-ghost btn-sm">Убрать фото</button>
+        </div>
+      </div>
     </label>
     <label class="field">
       <span>Цвет обложки</span>

@@ -48,12 +48,16 @@
   // ---------- DOM refs ----------
   const room = document.getElementById("room");
   const addShelfBtn = document.getElementById("addShelfBtn");
+  const toggleCoverViewBtn = document.getElementById("toggleCoverViewBtn");
 
   const addBookModal = document.getElementById("addBookModal");
   const bookTitleInput = document.getElementById("bookTitleInput");
   const colorSwatches = document.getElementById("colorSwatches");
   const cancelAddBook = document.getElementById("cancelAddBook");
   const confirmAddBook = document.getElementById("confirmAddBook");
+  const coverPreview = document.getElementById("coverPreview");
+  const coverFileInput = document.getElementById("coverFileInput");
+  const removeCoverBtn = document.getElementById("removeCoverBtn");
 
   const editBookModal = document.getElementById("editBookModal");
   const editTitleInput = document.getElementById("editTitleInput");
@@ -61,6 +65,9 @@
   const cancelEditBook = document.getElementById("cancelEditBook");
   const confirmEditBook = document.getElementById("confirmEditBook");
   const editBookBtn = document.getElementById("editBookBtn");
+  const editCoverPreview = document.getElementById("editCoverPreview");
+  const editCoverFileInput = document.getElementById("editCoverFileInput");
+  const editRemoveCoverBtn = document.getElementById("editRemoveCoverBtn");
 
   const confirmModal = document.getElementById("confirmModal");
   const confirmText = document.getElementById("confirmText");
@@ -83,6 +90,8 @@
 
   let selectedColor = PALETTE[0];
   let editSelectedColor = PALETTE[0];
+  let selectedCoverImage = null;
+  let editSelectedCoverImage = null;
   let currentBookId = null;
   let currentShelfId = null;
   let currentPage = 0;
@@ -159,22 +168,40 @@
 
   function renderBook(shelf, book) {
     const el = document.createElement("div");
-    el.className = "book";
-
-    const pages = Math.max(1, book.pages.length);
-    const width = Math.min(70, 34 + pages * 2.2);
     const height = bookHeightFor(book);
-    const tilt = hashNum(book.id + "t", -20, 20) / 10; // -2.0 .. 2.0 deg
 
-    el.style.width = width + "px";
-    el.style.height = height + "px";
-    el.style.background = `linear-gradient(100deg, ${shadeColor(book.color, 18)} 0%, ${book.color} 12%, ${book.color} 88%, ${shadeColor(book.color, -18)} 100%)`;
-    el.style.transform = `rotate(${tilt}deg)`;
+    if (state.coverView) {
+      el.className = "book cover-mode";
+      const width = Math.round(height * 0.72);
+      el.style.width = width + "px";
+      el.style.height = height + "px";
+      el.style.transform = "none";
+      if (book.coverImage) {
+        el.style.background = `center/cover no-repeat url("${book.coverImage}")`;
+      } else {
+        el.style.background = `linear-gradient(160deg, ${shadeColor(book.color, 18)} 0%, ${book.color} 55%, ${shadeColor(book.color, -18)} 100%)`;
+      }
 
-    const titleEl = document.createElement("div");
-    titleEl.className = "book-title-vert";
-    titleEl.textContent = book.title;
-    el.appendChild(titleEl);
+      const titleEl = document.createElement("div");
+      titleEl.className = "book-title-cover";
+      titleEl.textContent = book.title;
+      el.appendChild(titleEl);
+    } else {
+      el.className = "book";
+      const pages = Math.max(1, book.pages.length);
+      const width = Math.min(70, 34 + pages * 2.2);
+      const tilt = hashNum(book.id + "t", -20, 20) / 10; // -2.0 .. 2.0 deg
+
+      el.style.width = width + "px";
+      el.style.height = height + "px";
+      el.style.background = `linear-gradient(100deg, ${shadeColor(book.color, 18)} 0%, ${book.color} 12%, ${book.color} 88%, ${shadeColor(book.color, -18)} 100%)`;
+      el.style.transform = `rotate(${tilt}deg)`;
+
+      const titleEl = document.createElement("div");
+      titleEl.className = "book-title-vert";
+      titleEl.textContent = book.title;
+      el.appendChild(titleEl);
+    }
 
     const removeBtn = document.createElement("div");
     removeBtn.className = "book-remove";
@@ -210,6 +237,17 @@
     state.shelves.push({ id: uid(), name: `Полка ${state.shelves.length + 1}`, books: [] });
     render();
   });
+
+  // ---------- turn all books to face out (cover) or spine-out ----------
+  function updateCoverToggleLabel() {
+    toggleCoverViewBtn.textContent = state.coverView ? "🔄 Показать корешки" : "🔄 Показать обложки";
+  }
+  toggleCoverViewBtn.addEventListener("click", () => {
+    state.coverView = !state.coverView;
+    updateCoverToggleLabel();
+    render();
+  });
+  updateCoverToggleLabel();
 
   // ---------- custom HSL color picker (in-page, no native dialog) ----------
   function hslToHex(h, s, l) {
@@ -310,11 +348,78 @@
     editPicker.setFromHex(color);
   });
 
+  // ---------- cover photo upload ----------
+  // Downscale to a reasonable max dimension and re-encode as JPEG so a
+  // multi-megapixel photo doesn't bloat localStorage.
+  function resizeImageFile(file, maxDim) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(reader.error);
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("image load failed"));
+        img.onload = () => {
+          let w = img.naturalWidth, h = img.naturalHeight;
+          const scale = Math.min(1, maxDim / Math.max(w, h));
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL("image/jpeg", 0.82));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function setCoverPreview(previewEl, dataUrl) {
+    if (dataUrl) {
+      previewEl.style.backgroundImage = `url("${dataUrl}")`;
+      previewEl.innerHTML = "";
+    } else {
+      previewEl.style.backgroundImage = "none";
+      previewEl.innerHTML = '<span class="cover-preview-empty">Нет фото</span>';
+    }
+  }
+
+  coverFileInput.addEventListener("change", async () => {
+    const file = coverFileInput.files && coverFileInput.files[0];
+    coverFileInput.value = "";
+    if (!file) return;
+    try {
+      selectedCoverImage = await resizeImageFile(file, 500);
+      setCoverPreview(coverPreview, selectedCoverImage);
+    } catch (e) { /* unreadable image, ignore */ }
+  });
+  removeCoverBtn.addEventListener("click", () => {
+    selectedCoverImage = null;
+    setCoverPreview(coverPreview, null);
+  });
+
+  editCoverFileInput.addEventListener("change", async () => {
+    const file = editCoverFileInput.files && editCoverFileInput.files[0];
+    editCoverFileInput.value = "";
+    if (!file) return;
+    try {
+      editSelectedCoverImage = await resizeImageFile(file, 500);
+      setCoverPreview(editCoverPreview, editSelectedCoverImage);
+    } catch (e) { /* unreadable image, ignore */ }
+  });
+  editRemoveCoverBtn.addEventListener("click", () => {
+    editSelectedCoverImage = null;
+    setCoverPreview(editCoverPreview, null);
+  });
+
   // ---------- add book modal ----------
   function openAddBookModal(shelfId) {
     pendingShelfIdForNewBook = shelfId;
     bookTitleInput.value = "";
     selectedColor = PALETTE[0];
+    selectedCoverImage = null;
+    setCoverPreview(coverPreview, null);
     [...colorSwatches.children].forEach((c, i) => c.classList.toggle("selected", i === 0));
     addPicker.setFromHex(PALETTE[0]);
     addBookModal.classList.remove("hidden");
@@ -329,7 +434,7 @@
     if (!title) { bookTitleInput.focus(); return; }
     const shelf = state.shelves.find(s => s.id === pendingShelfIdForNewBook);
     if (!shelf) return;
-    shelf.books.push({ id: uid(), title, color: selectedColor, pages: [""] });
+    shelf.books.push({ id: uid(), title, color: selectedColor, coverImage: selectedCoverImage, pages: [""] });
     addBookModal.classList.add("hidden");
     render();
   });
@@ -344,6 +449,8 @@
     if (!book) return;
     editTitleInput.value = book.title;
     editSelectedColor = book.color;
+    editSelectedCoverImage = book.coverImage || null;
+    setCoverPreview(editCoverPreview, editSelectedCoverImage);
     const matchIndex = PALETTE.indexOf(book.color);
     [...editColorSwatches.children].forEach((c, i) => c.classList.toggle("selected", i === matchIndex));
     editPicker.setFromHex(book.color);
@@ -362,6 +469,7 @@
     if (!title) { editTitleInput.focus(); return; }
     book.title = title;
     book.color = editSelectedColor;
+    book.coverImage = editSelectedCoverImage;
     saveState();
     bookSpineSide.style.setProperty("--spine-color", shadeColor(book.color, -10));
     readerTitle.textContent = book.title;
